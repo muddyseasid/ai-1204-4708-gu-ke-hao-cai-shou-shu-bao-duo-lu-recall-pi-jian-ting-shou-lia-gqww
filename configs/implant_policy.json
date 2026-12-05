@@ -36,6 +36,27 @@
     "secondary_vendor_share": 0.35,
     "cache_ttl_seconds": 3600
   },
+  "composite_sets": [
+    {
+      "set_id": "SET-LUMBAR-FUSION",
+      "procedure_family": "spinal_fixation",
+      "anatomy": "lumbar",
+      "roles": [
+        {
+          "role_id": "pedicle_screw",
+          "units_per_case": 1,
+          "required": true,
+          "kit_ids": ["KIT-SPINE-PED-01", "KIT-SPINE-PED-04"]
+        },
+        {
+          "role_id": "interbody_cage",
+          "units_per_case": 1,
+          "required": true,
+          "kit_ids": ["KIT-SPINE-CAGE-02", "KIT-SPINE-CAGE-05"]
+        }
+      ]
+    }
+  ],
   "calibration_reference_pairs": [
     {"raw_logit": 3.4, "label": 1},
     {"raw_logit": 3.1, "label": 0},

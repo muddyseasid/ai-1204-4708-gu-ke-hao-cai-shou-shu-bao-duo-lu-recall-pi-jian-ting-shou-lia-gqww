@@ -183,6 +183,104 @@ class TestEndToEnd(unittest.TestCase):
         audit_json = json.loads(buf3.getvalue())
         self.assertGreaterEqual(audit_json["audit_summary"]["total_receipts"], 1)
 
+    def test_composite_lumbar_fusion_set_quota_and_suspension_recall_entry(self) -> None:
+        """腰椎融合术成套配额：螺钉+融合器互补成套，组件停售时整套同步改判且召回入口可见。"""
+        req = {
+            "requisition_id": "REQ-E2E-LUMBAR-SET",
+            "procedure_text": "L4-L5腰椎滑脱后路椎弓根螺钉内固定及TLIF椎间融合术",
+            "demand_qty": 4,
+            "top_k": 5,
+            "scheduled_date": "2026-07-05",
+        }
+        r1 = self.engine.process_requisition(req)
+        plan1 = r1["quota_plan"]
+        self.assertEqual(plan1["status_code"], "OK")
+        # 最终配额以能完整成台的套数为准：4 台 = 4 螺钉 + 4 融合器，而非替代品拆分
+        self.assertEqual(plan1["allocated_total"], 4)
+        set_plan1 = plan1["set_plan"]
+        self.assertIsNotNone(set_plan1)
+        self.assertEqual(set_plan1["status"], "SET_COMPLETE")
+        self.assertEqual(set_plan1["complete_sets"], 4)
+        by_role = {role["role_id"]: role for role in set_plan1["roles"]}
+        self.assertEqual(by_role["pedicle_screw"]["allocated_qty"], 4)
+        self.assertEqual(by_role["interbody_cage"]["allocated_qty"], 4)
+
+        r2 = self.engine.process_requisition(req)
+        self.assertEqual(r2["quota_plan"]["cache_status"], "HIT")
+        self.assertEqual(r2["quota_plan"]["set_plan"]["status"], "SET_COMPLETE")
+
+        # 任一组件停售 -> 整套状态同步改判，召回入口可见，配额改派备选融合器
+        self.engine.publish_suspension(
+            {
+                "rule_id": "RULE-E2E-CAGE02-RECALL",
+                "scope_type": "KIT",
+                "target_id": "KIT-SPINE-CAGE-02",
+                "rule_type": "NATIONAL_RECALL",
+                "priority": 100,
+                "action": "BLOCK",
+                "reason": "融合器涂层应急召回",
+                "active": True,
+            }
+        )
+        r3 = self.engine.process_requisition(req)
+        plan3 = r3["quota_plan"]
+        self.assertEqual(plan3["cache_status"], "INVALIDATED_RECOMPUTED")
+        set_plan3 = plan3["set_plan"]
+        self.assertEqual(set_plan3["status"], "SET_REASSIGNED")
+        self.assertEqual(set_plan3["complete_sets"], 4)
+        recall_kits = [entry["kit_id"] for entry in set_plan3["recall_entries"]]
+        self.assertIn("KIT-SPINE-CAGE-02", recall_kits)
+        allocated_kits = [item["kit_id"] for item in plan3["allocations"]]
+        self.assertIn("KIT-SPINE-CAGE-05", allocated_kits)
+        self.assertNotIn("KIT-SPINE-CAGE-02", allocated_kits)
+
+    def test_composite_shortage_hold_or_release_depends_on_schedule(self) -> None:
+        """短缺组件排程内可补齐则占住互补组件，无法补齐则释放并改派成套配额。"""
+        base_req = {
+            "requisition_id": "REQ-E2E-LUMBAR-BIG",
+            "procedure_text": "L4-L5腰椎滑脱后路椎弓根螺钉内固定及TLIF椎间融合术",
+            "demand_qty": 20,
+            "top_k": 5,
+        }
+        early = self.engine.process_requisition({**base_req, "scheduled_date": "2026-06-15"})
+        early_set = early["quota_plan"]["set_plan"]
+        self.assertEqual(early_set["status"], "SET_REASSIGNED")
+        self.assertEqual(early_set["complete_sets"], 16)
+        self.assertEqual(early_set["released_sets"], 4)
+        early_roles = {role["role_id"]: role for role in early_set["roles"]}
+        self.assertEqual(early_roles["pedicle_screw"]["released_qty"], 4)
+        self.assertEqual(early_roles["interbody_cage"]["status"], "ROLE_SHORT_BOTTLENECK")
+
+        late = self.engine.process_requisition({**base_req, "scheduled_date": "2026-07-05"})
+        late_set = late["quota_plan"]["set_plan"]
+        self.assertEqual(late_set["status"], "SET_PARTIAL_HOLD")
+        self.assertEqual(late_set["complete_sets"], 20)
+        self.assertEqual(late_set["held_sets"], 4)
+        late_roles = {role["role_id"]: role for role in late_set["roles"]}
+        self.assertEqual(late_roles["pedicle_screw"]["held_qty"], 4)
+        self.assertEqual(late_roles["pedicle_screw"]["status"], "ROLE_HOLD_PENDING_RESTOCK")
+        # 排程日属于缓存指纹：不同排程各自重算而非误命中
+        self.assertEqual(early["quota_plan"]["cache_status"], "MISS")
+        self.assertEqual(late["quota_plan"]["cache_status"], "MISS")
+
+    def test_composite_role_coverage_survives_top_k_truncation(self) -> None:
+        """复合术式召回须识别全部互补组件角色：top_k=3 截断不得挤占必需组件角色。"""
+        req = {
+            "requisition_id": "REQ-E2E-LUMBAR-TOPK",
+            "procedure_text": "L4-L5腰椎滑脱后路椎弓根螺钉内固定及TLIF椎间融合术",
+            "demand_qty": 6,
+            "top_k": 3,
+            "scheduled_date": "2026-06-15",
+        }
+        res = self.engine.process_requisition(req)
+        plan = res["quota_plan"]
+        self.assertEqual(plan["status_code"], "OK")
+        set_plan = plan["set_plan"]
+        self.assertEqual(set_plan["status"], "SET_COMPLETE")
+        self.assertEqual(set_plan["complete_sets"], 6)
+        covered_roles = {role["role_id"] for role in set_plan["roles"] if role["kit_ids"]}
+        self.assertEqual(covered_roles, {"pedicle_screw", "interbody_cage"})
+
     def test_anti_naive_counterexample_linear_sum_fails_under_scale_while_rrf_holds(self) -> None:
         """反朴素反例（TRAP-50）：朴素线性加权在 BM25 放大 50 倍时发生排序翻转，而 RRF/分位数融合稳健不变。"""
         docs = {

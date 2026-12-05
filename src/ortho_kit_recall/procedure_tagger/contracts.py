@@ -22,6 +22,7 @@ class ProcedureRequisition:
     strict_anatomy_only: bool = False
     historical_spec_samples: tuple[float, ...] = ()
     relevant_kit_ids: tuple[str, ...] = ()
+    scheduled_date: str | None = None
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "ProcedureRequisition":
@@ -32,6 +33,7 @@ class ProcedureRequisition:
         raw_rel = payload.get("relevant_kit_ids") or []
         rel_ids = tuple(str(x) for x in raw_rel)
         spec_val = payload.get("requested_spec_mm")
+        raw_scheduled = payload.get("scheduled_date")
         return cls(
             requisition_id=str(payload["requisition_id"]),
             procedure_text=str(payload["procedure_text"]),
@@ -43,6 +45,7 @@ class ProcedureRequisition:
             strict_anatomy_only=bool(payload.get("strict_anatomy_only", False)),
             historical_spec_samples=samples,
             relevant_kit_ids=rel_ids,
+            scheduled_date=str(raw_scheduled) if raw_scheduled else None,
         )
 
     def fingerprint(self) -> str:
@@ -53,6 +56,7 @@ class ProcedureRequisition:
             "requested_spec_mm": self.requested_spec_mm,
             "vendor_weights": sorted(self.vendor_weights.items()),
             "strict_anatomy_only": self.strict_anatomy_only,
+            "scheduled_date": self.scheduled_date,
         }
         raw = json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()[:16]

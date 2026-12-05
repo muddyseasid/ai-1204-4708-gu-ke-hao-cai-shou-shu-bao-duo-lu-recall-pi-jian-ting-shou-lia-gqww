@@ -164,6 +164,7 @@ class ScaleInvariantFusionEngine:
         recall_bundle: RecallBundle,
         clearances: dict[str, StockClearance],
         top_k: int = 3,
+        required_kit_ids: Iterable[str] = (),
     ) -> HarmonizedRanking:
         filtered_out: dict[str, str] = {}
         for kit_id, clearance in clearances.items():
@@ -273,7 +274,17 @@ class ScaleInvariantFusionEngine:
             )
 
         ranked_items.sort(key=lambda item: (-item.fused_score, -item.calibrated_prob, item.kit_id))
-        top_candidates = tuple(ranked_items[: max(1, int(top_k))])
+        top_n = max(1, int(top_k))
+        top_list = list(ranked_items[:top_n])
+        # 复合术式互补组件角色必须全部进入候选集，否则成套齐备判定会被 top_k 截断破坏
+        required_ids = {str(k) for k in required_kit_ids}
+        if required_ids:
+            selected = {item.kit_id for item in top_list}
+            for item in ranked_items:
+                if item.kit_id in required_ids and item.kit_id not in selected:
+                    top_list.append(item)
+                    selected.add(item.kit_id)
+        top_candidates = tuple(top_list)
 
         if not top_candidates:
             return HarmonizedRanking(

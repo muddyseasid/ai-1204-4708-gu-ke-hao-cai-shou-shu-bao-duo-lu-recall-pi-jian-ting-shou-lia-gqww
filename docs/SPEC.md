@@ -9,7 +9,9 @@
   -> M3 license_sentinel   : 药监注册证校验 + 多规则显式优先级仲裁 + 乐观锁版本管理
   -> M4 sterile_stock      : 灭菌效期 / 可用库存 / 批号隔离硬过滤 + Welford 规格归一化
   -> M5 rank_harmonizer    : RRF/分位数异构融合 + 温度缩放 ECE 校准 + OOD 拒识
+                             （复合术式时必需组件角色不受 top_k 截断影响）
   -> M6 quota_selector     : 主副厂商最大余额法配额守恒分配 + 策略摘要缓存失效重算
+                             （复合术式切换互补组件成套配额：短板制约 / 占住释放 / 停售改判）
   -> M7 compliance_log     : 合规回执归档 + 停售拦截归因 + 防 0/0 安全评测对账
 ```
 
@@ -37,6 +39,20 @@
 | `EVALUATED` | M7 | 检索集合与相关集均非空，正常输出 P@K / R@K / F1 / MRR / NDCG@K |
 | `EMPTY_RELEVANT_SET` | M7 | 相关标注集为空，所有指标安全返回 `0.0`，不发生 0/0 异常 |
 
+### 3.1 复合术式成套状态码（`quota_plan.set_plan.status`）
+
+申请单的 `scheduled_date`（手术排程日，缺省取灭菌校验基准日）决定短缺组件能否在排程内补齐；该字段计入申请单指纹，不同排程各自缓存。
+
+| 成套状态码 | 含义 |
+| --- | --- |
+| `SET_COMPLETE` | 各互补组件角色齐备，最终配额 = 申领台次，按角色用量配套放行 |
+| `SET_PARTIAL_HOLD` | 短板角色在排程内可补齐，互补组件占住待齐套，最终配额计入补齐后台次 |
+| `SET_REASSIGNED` | 组件停售/撤回或排程内无法补齐：占住组件释放，成套配额改派可用组合，最终配额 = 短板制约下可完整成台套数 |
+| `SET_BLOCKED_SUSPENDED` | 组件停售/撤回且无备选可成套，整套同步改判停放行，`recall_entries` 暴露召回入口 |
+| `SET_INCOMPLETE` | 组件短缺且无补货可成套，整套不齐不放行（其余组件不单独放行） |
+
+成套方案关键字段：`complete_sets`（最终可完整成台套数，含排程内补齐）、`complete_sets_now`（现货立即可成台套数）、`held_sets`/`released_sets`（占住/释放台次）、`bottleneck_role`（短板角色）、`roles[].kit_ids`（角色内按融合分降序的合规排序）、`recall_entries`（组件停售/撤回召回入口）。角色与组件级状态分别为 `ROLE_OK / ROLE_SHORT_BOTTLENECK / ROLE_HOLD_PENDING_RESTOCK / ROLE_RELEASED / ROLE_SUSPENDED_BLOCKED / ROLE_UNCOVERED` 与 `KIT_ALLOCATED / KIT_RESTOCK_PENDING / KIT_HELD / KIT_RELEASED / KIT_SUSPENDED / KIT_IDLE`。
+
 ## 4. HTTP API 路由
 
 服务端基于标准库 `ThreadingHTTPServer` 实现（`src/ortho_kit_recall/server.py`），容器内端口 `8000`，Compose 映射宿主机 `18208:8000`：
@@ -52,3 +68,5 @@
 ## 5. 策略配置
 
 默认策略文件为 `configs/implant_policy.json`，涵盖 BM25 参数（`k1=1.5, b=0.75`）、RRF 与分位数权重（`rrf_k=60, 0.6/0.4`）、温度缩放搜索边界与校准参考样本、规则优先级表、灭菌最小剩余效期阈值（14 天）以及默认主副厂商配额比例。
+
+`composite_sets` 节定义复合术式成套配额：按 `procedure_family + anatomy` 匹配术式，`roles[]` 给出互补组件角色（`role_id`、每台用量 `units_per_case`、是否必需 `required`、可履职组件包 `kit_ids`）。组件包的预期补货台账位于目录数据 `kits[].replenishment`（`eta_date` 不晚于 `scheduled_date` 即视为排程内可补齐），`kits[].component_role` 为角色的数据侧标注，成套构成以策略 `composite_sets` 为准。

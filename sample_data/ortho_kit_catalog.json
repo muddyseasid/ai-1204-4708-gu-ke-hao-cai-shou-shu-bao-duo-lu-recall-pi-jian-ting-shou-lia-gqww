@@ -99,6 +99,26 @@
       "approved_anatomies": ["lumbar", "spine"]
     },
     {
+      "license_id": "GXZZ-20233130555",
+      "kit_id": "KIT-SPINE-PED-04",
+      "vendor_id": "V-DAZHOU",
+      "device_name": "微创经皮椎弓根螺钉内固定系统",
+      "status": "ACTIVE",
+      "expiry_date": "2028-10-31",
+      "version": 1,
+      "approved_anatomies": ["lumbar", "spine"]
+    },
+    {
+      "license_id": "GXZZ-20223130777",
+      "kit_id": "KIT-SPINE-CAGE-05",
+      "vendor_id": "V-AKMED",
+      "device_name": "腰椎后路PEEK椎间融合器",
+      "status": "ACTIVE",
+      "expiry_date": "2027-08-15",
+      "version": 1,
+      "approved_anatomies": ["lumbar", "spine"]
+    },
+    {
       "license_id": "GXZZ-20213130890",
       "kit_id": "KIT-SPINE-CERV-03",
       "vendor_id": "V-SANYOU",
@@ -249,7 +269,24 @@
       "keywords": ["腰椎融合", "PLIF", "TLIF", "椎弓根螺钉", "钛棒", "腰椎滑脱", "椎管狭窄", "内固定"],
       "clinical_vector": [0.02, 0.02, 0.97, 0.12, 0.01, 0.94, 0.05, 0.32],
       "spec_mm": {"screw_diameter": 6.5, "screw_length": 45.0, "rod_diameter": 5.5},
-      "unit_cost_cny": 12400.0
+      "unit_cost_cny": 12400.0,
+      "component_role": "pedicle_screw",
+      "replenishment": {"eta_date": "2026-06-20", "qty": 10}
+    },
+    {
+      "kit_id": "KIT-SPINE-PED-04",
+      "title": "腰椎后路微创经皮椎弓根螺钉固定包",
+      "anatomy": "lumbar",
+      "procedure_family": "spinal_fixation",
+      "material": "titanium",
+      "vendor_id": "V-DAZHOU",
+      "license_id": "GXZZ-20233130555",
+      "keywords": ["腰椎融合", "PLIF", "椎弓根螺钉", "经皮微创", "腰椎滑脱", "椎管狭窄", "内固定"],
+      "clinical_vector": [0.02, 0.02, 0.95, 0.10, 0.01, 0.92, 0.05, 0.28],
+      "spec_mm": {"screw_diameter": 6.0, "screw_length": 42.0, "rod_diameter": 5.5},
+      "unit_cost_cny": 11800.0,
+      "component_role": "pedicle_screw",
+      "replenishment": {"eta_date": "2026-06-28", "qty": 6}
     },
     {
       "kit_id": "KIT-SPINE-CAGE-02",
@@ -262,7 +299,24 @@
       "keywords": ["腰椎融合", "TLIF", "PEEK融合器", "椎间融合", "椎间盘突出", "钽标记"],
       "clinical_vector": [0.02, 0.01, 0.93, 0.06, 0.01, 0.45, 0.10, 0.25],
       "spec_mm": {"cage_height": 11.0, "cage_length": 26.0, "cage_width": 10.0},
-      "unit_cost_cny": 9600.0
+      "unit_cost_cny": 9600.0,
+      "component_role": "interbody_cage",
+      "replenishment": {"eta_date": "2026-07-02", "qty": 8}
+    },
+    {
+      "kit_id": "KIT-SPINE-CAGE-05",
+      "title": "腰椎后路PEEK椎间融合器标准包",
+      "anatomy": "lumbar",
+      "procedure_family": "spinal_fixation",
+      "material": "peek",
+      "vendor_id": "V-AKMED",
+      "license_id": "GXZZ-20223130777",
+      "keywords": ["腰椎融合", "PLIF", "TLIF", "PEEK融合器", "椎间融合", "椎间盘突出"],
+      "clinical_vector": [0.02, 0.01, 0.91, 0.05, 0.01, 0.42, 0.12, 0.22],
+      "spec_mm": {"cage_height": 10.0, "cage_length": 24.0, "cage_width": 9.0},
+      "unit_cost_cny": 9100.0,
+      "component_role": "interbody_cage",
+      "replenishment": null
     },
     {
       "kit_id": "KIT-SPINE-CERV-03",
@@ -353,6 +407,8 @@
     {"lot_id": "LOT-KNEE03-A", "kit_id": "KIT-KNEE-UNI-03", "sterile_expiry": "2026-05-01", "available_qty": 6, "warehouse_zone": "CSSD-B2", "measured_spec": 52.0, "status": "AVAILABLE"},
     {"lot_id": "LOT-SPINE01-A", "kit_id": "KIT-SPINE-PED-01", "sterile_expiry": "2027-06-30", "available_qty": 18, "warehouse_zone": "CSSD-C1", "measured_spec": 6.5, "status": "AVAILABLE"},
     {"lot_id": "LOT-SPINE02-A", "kit_id": "KIT-SPINE-CAGE-02", "sterile_expiry": "2027-01-20", "available_qty": 11, "warehouse_zone": "CSSD-C2", "measured_spec": 11.0, "status": "AVAILABLE"},
+    {"lot_id": "LOT-SPINE04-A", "kit_id": "KIT-SPINE-PED-04", "sterile_expiry": "2027-04-20", "available_qty": 8, "warehouse_zone": "CSSD-C1", "measured_spec": 6.0, "status": "AVAILABLE"},
+    {"lot_id": "LOT-SPINE05-A", "kit_id": "KIT-SPINE-CAGE-05", "sterile_expiry": "2027-03-15", "available_qty": 5, "warehouse_zone": "CSSD-C2", "measured_spec": 10.0, "status": "AVAILABLE"},
     {"lot_id": "LOT-SPINE03-A", "kit_id": "KIT-SPINE-CERV-03", "sterile_expiry": "2026-12-15", "available_qty": 7, "warehouse_zone": "CSSD-C2", "measured_spec": 28.0, "status": "AVAILABLE"},
     {"lot_id": "LOT-FEM01-A", "kit_id": "KIT-TRAUMA-FEM-01", "sterile_expiry": "2027-08-10", "available_qty": 15, "warehouse_zone": "CSSD-D1", "measured_spec": 196.0, "status": "AVAILABLE"},
     {"lot_id": "LOT-TIB02-A", "kit_id": "KIT-TRAUMA-TIB-02", "sterile_expiry": "2027-07-05", "available_qty": 10, "warehouse_zone": "CSSD-D2", "measured_spec": 330.0, "status": "AVAILABLE"},

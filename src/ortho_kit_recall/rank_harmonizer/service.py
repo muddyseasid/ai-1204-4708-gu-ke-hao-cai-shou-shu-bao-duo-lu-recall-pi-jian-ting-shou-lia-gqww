@@ -49,10 +49,12 @@ class RankHarmonizerService:
         recall_bundle: RecallBundle,
         clearances: dict[str, StockClearance],
         top_k: int = 3,
+        required_kit_ids: Sequence[str] = (),
     ) -> HarmonizedRanking:
         return self._engine.fuse_and_calibrate(
             tagged=tagged,
             recall_bundle=recall_bundle,
             clearances=clearances,
             top_k=top_k,
+            required_kit_ids=required_kit_ids,
         )

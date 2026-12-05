@@ -21,7 +21,12 @@ from ortho_kit_recall.core import (
 )
 from ortho_kit_recall.license_sentinel import LicenseSentinelService, SuspensionRule
 from ortho_kit_recall.procedure_tagger import ProcedureRequisition, ProcedureTaggerService
-from ortho_kit_recall.quota_selector import QuotaSelectorService
+from ortho_kit_recall.quota_selector import (
+    CompositeContext,
+    CompositeSetSpec,
+    QuotaSelectorService,
+    RestockInfo,
+)
 from ortho_kit_recall.rank_harmonizer import RankHarmonizerService
 from ortho_kit_recall.sterile_stock import SterileStockService
 
@@ -83,6 +88,17 @@ class OrthoKitEngine:
         self.compliance_log = ComplianceLogService(ledger=self.ledger)
         self.default_reference_date = str(stock_cfg.get("default_reference_date", "2026-06-15"))
 
+        # 复合术式成套定义与组件补货台账（如腰椎融合术：椎弓根螺钉 + 椎间融合器）
+        self.composite_specs = [
+            CompositeSetSpec.from_dict(item) for item in self.policy.get("composite_sets", [])
+        ]
+        self.replenishment: dict[str, RestockInfo] = {}
+        for kit in self.catalog.get("kits", []):
+            raw_restock = kit.get("replenishment")
+            if raw_restock:
+                info = RestockInfo.from_dict({"kit_id": kit["kit_id"], **raw_restock})
+                self.replenishment[info.kit_id] = info
+
     def close(self) -> None:
         self.ledger.close()
 
@@ -112,20 +128,36 @@ class OrthoKitEngine:
             historical_spec_samples=req.historical_spec_samples,
         )
 
+        matched_spec = self._match_composite_spec(tagged)
+        required_kit_ids: tuple[str, ...] = ()
+        if matched_spec is not None:
+            # 复合术式召回须识别全部互补组件角色，避免 top_k 截断导致角色缺件误判
+            required_kit_ids = tuple(
+                kit_id for role in matched_spec.roles for kit_id in role.kit_ids
+            )
+
         def _compute_ranking():
             return self.rank_harmonizer.harmonize(
                 tagged=tagged,
                 recall_bundle=recall_bundle,
                 clearances=clearances,
                 top_k=req.top_k,
+                required_kit_ids=required_kit_ids,
             )
 
+        composite_context = self._build_composite_context(
+            matched_spec=matched_spec,
+            req=req,
+            verdicts=verdicts,
+            reference_date=ref_date,
+        )
         plan, ranking = self.quota_selector.select_with_cache(
             requisition_id=req.requisition_id,
             requisition_fingerprint=req.fingerprint(),
             demand_qty=req.demand_qty,
             vendor_weights=req.vendor_weights,
             ranking_supplier=_compute_ranking,
+            composite_context=composite_context,
         )
         receipt = self.compliance_log.log_fulfillment(
             plan=plan,
@@ -142,6 +174,35 @@ class OrthoKitEngine:
             "calibration": self.calibration_report.to_dict(),
             "recomputed": ranking is not None,
         }
+
+    def _match_composite_spec(self, tagged) -> CompositeSetSpec | None:
+        """按术式族与解剖部位匹配复合术式成套定义。"""
+        return next(
+            (
+                spec
+                for spec in self.composite_specs
+                if spec.matches(tagged.procedure_family, tagged.anatomy)
+            ),
+            None,
+        )
+
+    def _build_composite_context(
+        self,
+        matched_spec: CompositeSetSpec | None,
+        req: ProcedureRequisition,
+        verdicts,
+        reference_date: str,
+    ) -> CompositeContext | None:
+        """若术式命中复合成套定义（术式族+解剖部位），构造互补组件成套上下文。"""
+        if matched_spec is None:
+            return None
+        return CompositeContext(
+            spec=matched_spec,
+            replenishment=self.replenishment,
+            scheduled_date=req.scheduled_date or reference_date,
+            reference_date=reference_date,
+            verdicts=verdicts,
+        )
 
     def publish_suspension(self, rule_payload: dict[str, Any]) -> dict[str, Any]:
         rule = SuspensionRule.from_dict(rule_payload)
@@ -245,6 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_recall.add_argument("--top-k", type=int, default=3, help="返回候选包数量上限")
     p_recall.add_argument("--spec-mm", type=float, default=None, help="目标规格尺寸（mm）")
     p_recall.add_argument("--reference-date", default="2026-06-15", help="灭菌效期校验基准日期")
+    p_recall.add_argument("--scheduled-date", default=None, help="手术排程日期（YYYY-MM-DD，用于短缺补齐判定）")
 
     p_susp = sub.add_parser("suspend", help="发布应急停售/召回令或乐观锁更新注册证状态")
     p_susp.add_argument("--rule-id", default=None, help="停售规则编号")
@@ -295,6 +357,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "demand_qty": args.demand_qty,
                     "top_k": args.top_k,
                     "requested_spec_mm": args.spec_mm,
+                    "scheduled_date": args.scheduled_date,
                 },
                 reference_date=args.reference_date,
             )
